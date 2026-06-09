@@ -28,7 +28,7 @@ CLI **and** GUI front-ends. No DJI SDK required — only ExifTool.
 ## Project layout
 
 ```
-thermal_hotspot/
+ThermalPic-TransmissionLine-Analyzer/
 ├── thermal_hotspot/           # Python package
 │   ├── __init__.py
 │   ├── loader.py              # DJI RJPEG load + persistent ExifTool session
@@ -41,9 +41,15 @@ thermal_hotspot/
 │   ├── main.py                # CLI orchestration + batch runner
 │   ├── gui.py                 # Tk GUI (App class + thread plumbing)
 │   └── _gui_widgets.py        # Shared Tk widgets / styles
-├── tests/                     # Pytest suite
+├── tests/                     # Pytest suite (67 tests)
+│   ├── test_loader.py
+│   ├── test_processor.py
+│   ├── test_analyzer.py
+│   └── test_geo.py
 ├── pyproject.toml             # PEP 621 packaging
 ├── requirements.txt
+├── .gitignore
+├── LICENSE                    # MIT
 ├── run.bat                    # Convenience: launch the GUI on Windows
 └── README.md
 ```
@@ -360,3 +366,10 @@ The suite is fully synthetic — it does not require any DJI images on disk. It 
 - FLIR RJPEG support (different EXIF schema)
 - DEM-aware projection (replace flat-earth assumption with terrain model)
 - DJI MSDK integration for real-time on-drone processing
+
+---
+
+## License
+
+Released under the [MIT License](LICENSE) — free to use, modify, and distribute
+with attribution. See the `LICENSE` file for the full text.

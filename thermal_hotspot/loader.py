@@ -113,13 +113,18 @@ class CameraProfile:
     vfov_deg: float          # vertical field of view, degrees
 
 
-# Empirically calibrated profiles. Values for the ZH20T family come from
-# comparing decoded temperatures against the DJI Thermal Analysis Tool and
-# the published lens specs (13.5 mm focal length on the 1/2" thermal sensor).
+# Empirically calibrated profiles. dn_per_lut_idx for the ZH20T family comes
+# from comparing decoded temperatures against the DJI Thermal Analysis Tool.
+# hfov_deg / vfov_deg are the THERMAL sensor's HORIZONTAL / VERTICAL field of
+# view (not the diagonal). These must stay in sync with
+# thermal_hotspot.geo.THERMAL_FOV, which is what actually drives hotspot
+# backprojection:
+#   ZH20T / H20T: 640x512, diagonal FOV 40.6 deg -> HFOV 32.2, VFOV 26.0
+#   XT2:          640x512 LWIR, ~45 deg diagonal -> HFOV 35.7, VFOV 28.7
 CAMERA_PROFILES: dict[str, CameraProfile] = {
-    "ZH20T": CameraProfile(dn_per_lut_idx=2.42, hfov_deg=40.6, vfov_deg=33.0),
-    "H20T":  CameraProfile(dn_per_lut_idx=2.42, hfov_deg=40.6, vfov_deg=33.0),
-    "XT2":   CameraProfile(dn_per_lut_idx=2.42, hfov_deg=45.0, vfov_deg=37.0),
+    "ZH20T": CameraProfile(dn_per_lut_idx=2.42, hfov_deg=32.2, vfov_deg=26.0),
+    "H20T":  CameraProfile(dn_per_lut_idx=2.42, hfov_deg=32.2, vfov_deg=26.0),
+    "XT2":   CameraProfile(dn_per_lut_idx=2.42, hfov_deg=35.7, vfov_deg=28.7),
 }
 DEFAULT_PROFILE = CAMERA_PROFILES["ZH20T"]   # fallback for unknown cameras
 
