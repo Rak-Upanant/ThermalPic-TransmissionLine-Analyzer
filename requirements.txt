@@ -1,0 +1,29 @@
+# DJI Thermal Hotspot Analyzer — runtime dependencies
+# Install with: pip install -r requirements.txt
+
+# Core scientific stack
+numpy>=1.24.0
+
+# Image processing
+opencv-python-headless>=4.8.0   # headless for server/batch use (no GUI deps)
+Pillow>=10.0.0
+
+# Visualization & plotting
+matplotlib>=3.7.0
+
+# PDF report generation
+reportlab>=4.0.0
+
+# Excel route-order import/export (used by the GUI)
+openpyxl>=3.1.0
+
+# ─── Test dependencies (install separately for `pytest tests/`) ─────────────
+# pytest>=7.0.0
+
+# ─── System dependency ─────────────────────────────────────────────────────
+# ExifTool must be installed separately:
+#   Ubuntu/Debian: sudo apt-get install libimage-exiftool-perl
+#   macOS:         brew install exiftool
+#   Windows:       Download from https://exiftool.org/
+# Talked to via the persistent -stay_open protocol in thermal_hotspot.loader
+# (no Python wrapper package needed).

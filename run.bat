@@ -1,0 +1,1 @@
+python -m thermal_hotspot.gui

@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "thermal_hotspot"
+version = "1.0.0"
+description = "DJI Thermal Drone Hotspot Analyzer — batch processing for DJI RJPEG thermal images"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "Proprietary"}
+authors = [{name = "NPS Industrial Service"}]
+keywords = ["thermal", "drone", "DJI", "inspection", "transmission-line", "hotspot"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Image Processing",
+    "Operating System :: OS Independent",
+]
+
+dependencies = [
+    "numpy>=1.24.0",
+    "opencv-python-headless>=4.8.0",
+    "Pillow>=10.0.0",
+    "matplotlib>=3.7.0",
+    "reportlab>=4.0.0",
+    "openpyxl>=3.1.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7.0.0"]
+
+[project.scripts]
+thermal-hotspot     = "thermal_hotspot.main:main"
+thermal-hotspot-gui = "thermal_hotspot.gui:main"
+
+[tool.setuptools.packages.find]
+include = ["thermal_hotspot*"]
+exclude = ["tests*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts   = "-q"

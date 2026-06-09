@@ -1,0 +1,29 @@
+# ── Python ──────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.venv/
+venv/
+env/
+
+# ── Editor / tooling ────────────────────────────────────
+.claude/
+.vscode/
+.idea/
+
+# ── OS junk ─────────────────────────────────────────────
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ── Project-specific ────────────────────────────────────
+# Stray brace-expansion folder full of sample DJI images (~40 MB)
+{thermal_hotspot,sample_output,tests}/
+# Sample drone images / generated outputs — keep out of the repo
+sample_output/
+*.JPG
+*.jpg
