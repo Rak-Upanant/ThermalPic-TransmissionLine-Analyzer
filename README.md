@@ -360,12 +360,43 @@ The suite is fully synthetic — it does not require any DJI images on disk. It 
 
 ## Roadmap
 
-- Streamlit GUI (`--gui` web flag)
-- Time-series comparison between flights (track hotspot drift across visits)
-- ML-based anomaly detection (isolation forest / autoencoder)
-- FLIR RJPEG support (different EXIF schema)
-- DEM-aware projection (replace flat-earth assumption with terrain model)
-- DJI MSDK integration for real-time on-drone processing
+### Near term — correctness & hygiene
+
+- [ ] Fix falsy-value bugs: `hotspot_max_temp_c` rounds only `if hotspot_max`
+      (drops a legitimate 0.0 °C peak), GPS coordinates of exactly 0.0° treated
+      as "missing" in `report.py`, and `or`-defaults in `loader.py` that replace
+      a real 0 humidity / 0 distance with the fallback value
+- [ ] One source of truth for the A/B/C/D classification — the ΔT thresholds are
+      currently re-implemented in `analyzer.py`, `kml_export.py`, `visualizer.py`,
+      and `report.py`
+- [ ] Delete dead code in `report.py` (five unused table builders + `_find_zoom`)
+      and unused imports in `analyzer.py`, `visualizer.py`, `main.py`, `report.py`
+- [ ] Friendly "ExifTool is not installed" message in CLI and GUI instead of a
+      raw `FileNotFoundError` traceback
+- [ ] Guard fully-invalid (all-NaN) images in `render_thermal_page` and
+      `visualizer._normalize_temp` — currently they crash on empty arrays
+
+### Mid term — robustness & developer experience
+
+- [ ] GitHub Actions CI: run pytest on Python 3.10–3.13, Windows + Ubuntu; add badge
+- [ ] Tests for the untested modules: `kml_export` (XML well-formedness, pin counts),
+      `report._find_paired` (zoom/wide pairing), CLI argument smoke test
+- [ ] Compute hotspot statistics on the pre-dilation mask — the dilation halo
+      currently pulls each region's mean/min temperature down
+- [ ] Unify per-camera FOV: `geo.THERMAL_FOV` should read from
+      `loader.CAMERA_PROFILES` instead of duplicating the numbers
+- [ ] Consistent PDF naming between CLI (`thermal_report.pdf`) and GUI
+      (`YYYYMMDD_<title>.pdf`)
+
+### Long term — features
+
+- [ ] Mavic 3T / H30T calibration profiles (needs ground-truth measurements)
+- [ ] Time-series comparison between flights (track hotspot drift across visits)
+- [ ] DEM-aware projection (replace flat-earth assumption with terrain model)
+- [ ] FLIR RJPEG support (different EXIF schema)
+- [ ] Streamlit / web GUI
+- [ ] One-file Windows executable (PyInstaller) for field laptops
+- [ ] ML-based anomaly detection (isolation forest / autoencoder)
 
 ---
 
