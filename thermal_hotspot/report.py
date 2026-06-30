@@ -33,6 +33,24 @@ from reportlab.platypus import (
 
 logger = logging.getLogger(__name__)
 
+
+def make_report_filename(report_title: str, inspection_date: str = "") -> str:
+    """
+    Build a consistent report filename: ``YYYYMMDD_<sanitized title>.pdf``.
+
+    ``inspection_date`` is parsed from the GUI's "D Month YYYY" format (e.g.
+    "5 April 2026"); anything unparseable falls back to today's date. Both the
+    CLI batch runner and the GUI use this so reports are named identically.
+    """
+    try:
+        d = datetime.strptime(inspection_date, "%d %B %Y")
+    except (ValueError, TypeError):
+        d = datetime.now()
+    prefix = d.strftime("%Y%m%d")
+    safe = re.sub(r'[\\/:*?"<>|]', "_", report_title or "").strip() or "Report"
+    return f"{prefix}_{safe}.pdf"
+
+
 # ─── Color Palette (white theme) ─────────────────────────────────────────────
 C_WHITE       = colors.white
 C_BLACK       = colors.HexColor("#1a1a1a")

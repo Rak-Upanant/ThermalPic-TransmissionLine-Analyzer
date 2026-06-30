@@ -1,5 +1,8 @@
 # DJI Thermal Hotspot Analyzer
 
+[![Tests](https://github.com/Rak-Upanant/ThermalPic-TransmissionLine-Analyzer/actions/workflows/tests.yml/badge.svg)](https://github.com/Rak-Upanant/ThermalPic-TransmissionLine-Analyzer/actions/workflows/tests.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 Batch-processing tool for **DJI RJPEG thermal images** from the Zenmuse H20T / ZH20T, XT2, and Mavic 3T series. Decodes radiometric temperature matrices, detects hotspots, classifies them with the Infraspection A/B/C/D scheme, and produces structured CSV data, annotated images, a professional PDF inspection report, and (optionally) a KML overlay of GPS-tagged hotspots.
 
 CLI **and** GUI front-ends. No DJI SDK required — only ExifTool.
@@ -21,7 +24,7 @@ CLI **and** GUI front-ends. No DJI SDK required — only ExifTool.
 | **PDF report** | A4 landscape inspection points + portrait cover + summary table; per-image GPS hyperlinked to Google Maps |
 | **KML / GIS export** | `--kml` writes one image pin per inspection point and one hotspot pin per backprojected ground location (severity-coloured) |
 | **GUI** | Single-column scrollable Tk app. Threshold + min-area sliders, route reordering via Excel, cover-image embed, live log of package warnings |
-| **Tests** | 67 unit tests (`pytest`) covering LUT decode, hotspot detection, classification, GPS parsing, and pixel-to-world projection |
+| **Tests** | 89 unit tests (`pytest`) covering LUT decode, hotspot detection, classification, GPS parsing, pixel-to-world projection, KML export, image pairing, and the CLI — run automatically on every push (GitHub Actions, Python 3.10–3.13 × Windows/Ubuntu) |
 
 ---
 
@@ -41,11 +44,15 @@ ThermalPic-TransmissionLine-Analyzer/
 │   ├── main.py                # CLI orchestration + batch runner
 │   ├── gui.py                 # Tk GUI (App class + thread plumbing)
 │   └── _gui_widgets.py        # Shared Tk widgets / styles
-├── tests/                     # Pytest suite (67 tests)
+├── tests/                     # Pytest suite (89 tests)
 │   ├── test_loader.py
 │   ├── test_processor.py
 │   ├── test_analyzer.py
-│   └── test_geo.py
+│   ├── test_geo.py
+│   ├── test_kml_export.py
+│   ├── test_report.py
+│   └── test_cli.py
+├── .github/workflows/tests.yml  # CI: pytest on Py 3.10–3.13, Windows + Ubuntu
 ├── pyproject.toml             # PEP 621 packaging
 ├── requirements.txt
 ├── .gitignore
@@ -251,7 +258,7 @@ temp_celsius, valid_mask = decode_dji_temperature(
 output/
 ├── summary.csv                # one row per image — stats + GPS + classification
 ├── hotspots.csv               # one row per detected hotspot
-├── thermal_report.pdf         # professional PDF inspection report
+├── 20260423_<title>.pdf       # PDF inspection report (YYYYMMDD_<report title>)
 ├── hotspots.kml               # (with --kml) image pins + per-hotspot ground pins
 └── images/
     ├── <name>_annotated.jpg   # side-by-side thermal + visible overlay
@@ -377,14 +384,14 @@ The suite is fully synthetic — it does not require any DJI images on disk. It 
 
 ### Mid term — robustness & developer experience
 
-- [ ] GitHub Actions CI: run pytest on Python 3.10–3.13, Windows + Ubuntu; add badge
-- [ ] Tests for the untested modules: `kml_export` (XML well-formedness, pin counts),
-      `report._find_paired` (zoom/wide pairing), CLI argument smoke test
-- [ ] Compute hotspot statistics on the pre-dilation mask — the dilation halo
-      currently pulls each region's mean/min temperature down
-- [ ] Unify per-camera FOV: `geo.THERMAL_FOV` should read from
-      `loader.CAMERA_PROFILES` instead of duplicating the numbers
-- [ ] Consistent PDF naming between CLI (`thermal_report.pdf`) and GUI
+- [x] GitHub Actions CI: pytest on Python 3.10–3.13, Windows + Ubuntu; badge added
+- [x] Tests for the previously untested modules: `kml_export` (XML well-formedness,
+      pin counts), `report._find_paired` (zoom/wide pairing), CLI argument smoke test
+- [x] Compute hotspot statistics on the pre-dilation mask — the dilation halo no
+      longer pulls each region's mean/min temperature (or area) down
+- [x] Unify per-camera FOV: `geo.THERMAL_FOV` is now derived from
+      `loader.CAMERA_PROFILES` (single source of truth, shared model matching)
+- [x] Consistent PDF naming between CLI and GUI via `report.make_report_filename`
       (`YYYYMMDD_<title>.pdf`)
 
 ### Long term — features

@@ -43,7 +43,7 @@ from .loader import (
 from .processor import detect_hotspots, DetectionConfig
 from .analyzer import compute_stats, write_summary_csv, write_hotspot_csv
 from .visualizer import save_annotated_image, generate_temperature_histogram
-from .report import generate_report, render_thermal_page
+from .report import generate_report, render_thermal_page, make_report_filename
 from .kml_export import write_kml
 
 
@@ -259,7 +259,7 @@ def run_batch(
     work_dir = os.path.join(output_dir, "_render_tmp")
     try:
         if generate_pdf and stats_list:
-            pdf_path = os.path.join(output_dir, "thermal_report.pdf")
+            pdf_path = os.path.join(output_dir, make_report_filename(report_title))
             generate_report(
                 stats_list=stats_list,
                 hotspots_by_file=hotspots_by_file,

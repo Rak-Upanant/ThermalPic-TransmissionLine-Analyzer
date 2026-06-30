@@ -94,6 +94,27 @@ class TestDetectHotspots:
         cfg = DetectionConfig()
         assert detect_hotspots(temp, valid, cfg) == []
 
+    def test_dilation_does_not_bias_region_stats(self):
+        # A small hot block on a cool background, WITH dilation enabled.
+        # Dilation grows the region to group nearby pixels, but the reported
+        # mean/min/area must come from the true hot pixels only — not the
+        # cooler halo the dilation adds.
+        temp, valid = _flat_scene(25.0, shape=(60, 60))
+        temp[20:26, 20:26] = 80.0   # 6x6 = 36 hot pixels
+        cfg = DetectionConfig(
+            fixed_threshold_c=60.0, min_area_px=1, dilation_kernel_size=5,
+        )
+        hotspots = detect_hotspots(temp, valid, cfg)
+        assert len(hotspots) == 1
+        hs = hotspots[0]
+        # All hot pixels are exactly 80°C, so min/mean/max are all 80 — the
+        # 25°C halo must not leak in.
+        assert hs.max_temp == pytest.approx(80.0)
+        assert hs.mean_temp == pytest.approx(80.0)
+        assert hs.min_temp == pytest.approx(80.0)
+        # area_px counts the true hot pixels, not the dilated blob.
+        assert hs.area_px == 36
+
     def test_centroid_is_inside_bbox(self):
         temp, valid = _flat_scene(25.0, shape=(60, 60))
         temp[20:30, 20:30] = 80.0

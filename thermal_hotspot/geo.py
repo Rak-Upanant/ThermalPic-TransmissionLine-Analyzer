@@ -26,28 +26,27 @@ from __future__ import annotations
 import math
 from typing import Optional
 
+from .loader import CAMERA_PROFILES, DEFAULT_PROFILE, _match_camera_profile
+
 EARTH_RADIUS_M = 6378137.0  # WGS84 equatorial radius
 
-# Per-camera horizontal/vertical FOV of the THERMAL sensor in degrees.
-# Pattern matches case-insensitively against ImageStats.drone_model.
+# Per-camera horizontal/vertical FOV of the THERMAL sensor, in degrees.
+# Single source of truth is loader.CAMERA_PROFILES — this is just a derived
+# (model -> (hfov, vfov)) view of it, kept for backwards compatibility.
 THERMAL_FOV: dict[str, tuple[float, float]] = {
-    # ZH20T / H20T: 640×512, DFOV 40.6° → HFOV 32.2°, VFOV 26.0°
-    "ZH20T": (32.2, 26.0),
-    "H20T":  (32.2, 26.0),
-    # XT2: 640×512 LWIR, DFOV ~45° (13mm lens) → HFOV 35.7°, VFOV 28.7°
-    "XT2":   (35.7, 28.7),
+    name: (p.hfov_deg, p.vfov_deg) for name, p in CAMERA_PROFILES.items()
 }
-DEFAULT_THERMAL_FOV = (32.2, 26.0)  # ZH20T values; reasonable default for unknown
+DEFAULT_THERMAL_FOV = (DEFAULT_PROFILE.hfov_deg, DEFAULT_PROFILE.vfov_deg)
 
 
 def _match_fov(camera_model: str) -> tuple[float, float]:
-    """Return (hfov_deg, vfov_deg) for a camera model string."""
-    if camera_model:
-        upper = camera_model.upper()
-        for pattern, fov in THERMAL_FOV.items():
-            if pattern in upper:
-                return fov
-    return DEFAULT_THERMAL_FOV
+    """Return (hfov_deg, vfov_deg) for a camera model string.
+
+    Delegates the model matching to loader._match_camera_profile so the FOV
+    lookup and the LUT-calibration lookup can never disagree.
+    """
+    profile, _ = _match_camera_profile(camera_model)
+    return (profile.hfov_deg, profile.vfov_deg)
 
 
 def hotspot_world_coords(

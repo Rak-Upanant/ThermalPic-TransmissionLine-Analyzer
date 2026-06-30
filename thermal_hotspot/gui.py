@@ -9,7 +9,7 @@ Scroll moves the entire page — no split/independent panes.
 Browse dialogs confirm images exist before accepting.
 """
 
-import os, sys, re, shutil, threading, dataclasses, logging
+import os, sys, shutil, threading, dataclasses, logging
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, scrolledtext
 
@@ -498,7 +498,9 @@ class App(tk.Tk):
         from thermal_hotspot.loader import load_thermal_image
         from thermal_hotspot.processor import detect_hotspots, DetectionConfig
         from thermal_hotspot.analyzer import compute_stats
-        from thermal_hotspot.report import generate_report, render_thermal_page
+        from thermal_hotspot.report import (
+            generate_report, render_thermal_page, make_report_filename,
+        )
         from thermal_hotspot.kml_export import write_kml
 
         img_type      = self.vImgType.get()
@@ -598,18 +600,8 @@ class App(tk.Tk):
         if not all_stats:
             self.after(0, self._fail, "All images failed."); return
 
-        # Filename: YYYYMMDD_<report_title>.pdf
-        # Parse inspection date from DateEntry (e.g. "5 April 2026" → "20260405")
-        try:
-            from datetime import datetime as _dt
-            _ds = insp_date  # e.g. "5 April 2026"
-            _d  = _dt.strptime(_ds, "%d %B %Y")
-            _date_prefix = _d.strftime("%Y%m%d")
-        except Exception:
-            from datetime import datetime as _dt
-            _date_prefix = _dt.now().strftime("%Y%m%d")
-        _safe_title = re.sub(r'[\\/:*?"<>|]', "_", self.vTitle.get()).strip() or "Report"
-        _pdf_name   = f"{_date_prefix}_{_safe_title}.pdf"
+        # Filename: YYYYMMDD_<report_title>.pdf — same scheme as the CLI.
+        _pdf_name = make_report_filename(self.vTitle.get(), insp_date)
         pdf_path = os.path.join(output_folder, _pdf_name)
         try:
             generate_report(
