@@ -16,10 +16,10 @@ from __future__ import annotations
 import html
 import logging
 import os
-from typing import Iterable, Optional
+from typing import Iterable
 from xml.sax.saxutils import escape as xml_escape
 
-from .analyzer import ImageStats
+from .analyzer import ImageStats, classify_delta_t
 from .geo import hotspot_world_coords_from_stats
 from .processor import Hotspot
 
@@ -38,16 +38,6 @@ _KML_PIN_COLORS: dict[str, str] = {
 # Built-in Google Earth icon URLs we can reuse.
 _PUSHPIN_ICON   = "http://maps.google.com/mapfiles/kml/pushpin/wht-pushpin.png"
 _PADDLE_ICON    = "http://maps.google.com/mapfiles/kml/paddle/wht-blank.png"
-
-
-def _classify_delta_t(delta_t: Optional[float]) -> str:
-    """Mirror analyzer._classify_delta_t — kept local to avoid a back-import."""
-    if delta_t is None:
-        return "N/A"
-    if delta_t < 10:  return "A"
-    if delta_t < 20:  return "B"
-    if delta_t < 40:  return "C"
-    return "D"
 
 
 def _styles_block() -> str:
@@ -79,7 +69,7 @@ def _image_description_html(stats: ImageStats, hotspots: list[Hotspot]) -> str:
     rows = []
     for hs in hotspots:
         delta = hs.max_temp - stats.mean_temp_c
-        cls = _classify_delta_t(delta)
+        cls = classify_delta_t(delta)
         rows.append(
             f"<tr><td>{hs.hotspot_id}</td>"
             f"<td>{hs.max_temp:.1f}&deg;C</td>"
@@ -166,7 +156,7 @@ def write_kml(
                 continue
             lat, lon = world
             delta = hs.max_temp - stats.mean_temp_c
-            cls = _classify_delta_t(delta)
+            cls = classify_delta_t(delta)
             label = f"{stats.filename} #{hs.hotspot_id}  {hs.max_temp:.1f}°C [{cls}]"
             hotspot_pins.append(f"""\
       <Placemark>

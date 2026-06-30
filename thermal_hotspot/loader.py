@@ -28,6 +28,36 @@ logger = logging.getLogger(__name__)
 
 _EXIFTOOL_LINE_END = b"\r\n" if sys.platform == "win32" else b"\n"
 
+# Shown whenever exiftool can't be found on PATH.
+_EXIFTOOL_MISSING_MSG = (
+    "ExifTool was not found. This tool reads DJI thermal data with ExifTool, "
+    "which must be installed separately and on your PATH.\n"
+    "  • Windows: download from https://exiftool.org/ , rename the .exe to "
+    "'exiftool.exe', and put it in a folder on your PATH.\n"
+    "  • macOS:   brew install exiftool\n"
+    "  • Linux:   sudo apt-get install libimage-exiftool-perl"
+)
+
+
+class ExifToolNotFoundError(RuntimeError):
+    """Raised when the exiftool executable is not available on PATH."""
+
+
+def check_exiftool() -> str:
+    """
+    Return the installed ExifTool version, or raise ExifToolNotFoundError with
+    install instructions. Use this for an up-front, friendly pre-flight check.
+    """
+    try:
+        out = subprocess.run(
+            ["exiftool", "-ver"],
+            capture_output=True, text=True, timeout=15,
+        )
+    except FileNotFoundError:
+        raise ExifToolNotFoundError(_EXIFTOOL_MISSING_MSG) from None
+    return out.stdout.strip()
+
+
 class _ExifToolSession:
     """Persistent exiftool process speaking the -stay_open protocol."""
 
@@ -39,12 +69,15 @@ class _ExifToolSession:
     def _start(self) -> None:
         if self.proc and self.proc.poll() is None:
             return
-        self.proc = subprocess.Popen(
-            ["exiftool", "-stay_open", "True", "-@", "-"],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-        )
+        try:
+            self.proc = subprocess.Popen(
+                ["exiftool", "-stay_open", "True", "-@", "-"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            )
+        except FileNotFoundError:
+            raise ExifToolNotFoundError(_EXIFTOOL_MISSING_MSG) from None
 
     def execute(self, args: list[str]) -> bytes:
         with self._lock:
@@ -256,8 +289,12 @@ def _extract_metadata(filepath: str, tags: dict) -> FlightMetadata:
     if raw_ambient is not None:
         meta.ambient_temp_c = raw_ambient
 
-    meta.humidity_pct = _safe_float(tags, "RelativeHumidity") or 70.0
-    meta.object_distance_m = _safe_float(tags, "ObjectDistance", "LRFTargetDistance") or 25.0
+    # Use `is not None` (not `or`) so a genuine reading of 0 isn't replaced
+    # by the fallback.
+    humidity = _safe_float(tags, "RelativeHumidity")
+    meta.humidity_pct = humidity if humidity is not None else 70.0
+    distance = _safe_float(tags, "ObjectDistance", "LRFTargetDistance")
+    meta.object_distance_m = distance if distance is not None else 25.0
 
     meta.image_width = int(_safe_float(tags, "ExifImageWidth", "ImageWidth") or 640)
     meta.image_height = int(_safe_float(tags, "ExifImageHeight", "ImageHeight") or 512)

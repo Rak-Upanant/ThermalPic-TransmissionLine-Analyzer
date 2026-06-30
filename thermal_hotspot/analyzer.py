@@ -6,11 +6,11 @@ Computes per-image statistics and writes structured CSV outputs.
 import csv
 import logging
 import os
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass
 from typing import Optional
 import numpy as np
 
-from .loader import ThermalImage, FlightMetadata
+from .loader import ThermalImage
 from .processor import Hotspot, DetectionConfig
 
 logger = logging.getLogger(__name__)
@@ -51,8 +51,15 @@ class ImageStats:
         return 100.0 * self.valid_pixels / max(self.total_pixels, 1)
 
 
-def _classify_delta_t(delta_t: Optional[float]) -> str:
-    """Map ΔT to Infraspection Institute classification (A/B/C/D)."""
+def classify_delta_t(delta_t: Optional[float]) -> str:
+    """
+    Map a ΔT (°C, hotspot peak minus scene mean) to the Infraspection
+    Institute severity class.
+
+    This is the single source of truth for the A/B/C/D bands — every other
+    module (visualizer, report, kml_export) imports this rather than
+    re-implementing the thresholds.
+    """
     if delta_t is None:
         return "N/A"
     if delta_t < 10:
@@ -62,6 +69,10 @@ def _classify_delta_t(delta_t: Optional[float]) -> str:
     if delta_t < 40:
         return "C"
     return "D"
+
+
+# Backward-compatible alias (kept so existing imports / tests keep working).
+_classify_delta_t = classify_delta_t
 
 
 def compute_stats(
@@ -119,7 +130,7 @@ def compute_stats(
         humidity_pct=meta.humidity_pct,
         object_distance_m=meta.object_distance_m,
         hotspot_count=len(hotspots),
-        hotspot_max_temp_c=round(hotspot_max, 2) if hotspot_max else None,
+        hotspot_max_temp_c=round(hotspot_max, 2) if hotspot_max is not None else None,
         threshold_c=cfg.fixed_threshold_c,
         classification=classification,
     )

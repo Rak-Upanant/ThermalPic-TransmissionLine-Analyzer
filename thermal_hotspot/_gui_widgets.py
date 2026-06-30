@@ -276,11 +276,16 @@ class RouteWidget(tk.Frame):
                 messagebox.showerror("Import Failed",
                     "No matching filenames found.\n"
                     "Check 'Filename' column has exact _T.JPG names."); return
-            for p in self._items:
-                if p not in set(new_order): new_order.append(p)
+            # The imported sheet is the authoritative list: rows you deleted in
+            # Excel stay deleted. (We deliberately do NOT re-append the leftover
+            # images here — that was the old behaviour that made deleted rows
+            # reappear at the end of the report.)
+            dropped = len(self._items) - len(new_order)
             self._items=new_order; self._refresh()
-            self._xl_lbl.configure(
-                text=f"✓ Imported: {os.path.basename(path)} — {len(new_order)} images")
+            msg = f"✓ Imported: {os.path.basename(path)} — {len(new_order)} images"
+            if dropped > 0:
+                msg += f"  ({dropped} excluded)"
+            self._xl_lbl.configure(text=msg)
         except Exception as e:
             messagebox.showerror("Import Error",f"Could not read file:\n{e}")
 

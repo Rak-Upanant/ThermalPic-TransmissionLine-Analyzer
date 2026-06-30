@@ -7,7 +7,7 @@ in a decoded temperature matrix. Supports fixed-threshold and delta-T methods.
 import logging
 import numpy as np
 import cv2
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional
 
 logger = logging.getLogger(__name__)

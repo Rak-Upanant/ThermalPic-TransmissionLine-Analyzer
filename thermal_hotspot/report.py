@@ -21,18 +21,15 @@ import matplotlib.pyplot as plt
 import matplotlib.patheffects as pe
 
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
+from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.lib.pagesizes import A4, landscape
-from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-from reportlab.lib.units import mm, cm
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import mm
 from reportlab.platypus import (
-    SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle,
+    Paragraph, Spacer, Table, TableStyle,
     PageBreak, Image as RLImage, HRFlowable, NextPageTemplate, PageTemplate,
     Frame, BaseDocTemplate,
 )
-
-from .analyzer import ImageStats
-from .processor import Hotspot
 
 logger = logging.getLogger(__name__)
 
@@ -46,28 +43,6 @@ C_BORDER      = colors.HexColor("#c8d6e5")
 C_TEXT        = colors.HexColor("#2c3e50")
 C_TEXT_LIGHT  = colors.HexColor("#7f8c8d")
 C_GOLD        = colors.HexColor("#f39c12")
-
-CLASS_BG = {
-    "A":   colors.HexColor("#d5f5e3"),
-    "B":   colors.HexColor("#fef9e7"),
-    "C":   colors.HexColor("#fdebd0"),
-    "D":   colors.HexColor("#fadbd8"),
-    "N/A": colors.HexColor("#f2f3f4"),
-}
-CLASS_FG = {
-    "A":   colors.HexColor("#1e8449"),
-    "B":   colors.HexColor("#b7770d"),
-    "C":   colors.HexColor("#a04000"),
-    "D":   colors.HexColor("#922b21"),
-    "N/A": colors.HexColor("#7f8c8d"),
-}
-CLASS_LABELS = {
-    "A": "Continue monitoring",
-    "B": "Repair within 6 months (ΔT 10–20°C)",
-    "C": "Repair within 1 month (ΔT 20–40°C)",
-    "D": "Repair IMMEDIATELY (ΔT >40°C)",
-    "N/A": "No hotspot detected",
-}
 
 
 # ─── Paragraph Styles ────────────────────────────────────────────────────────
@@ -210,11 +185,6 @@ def _find_paired(thermal_filepath: str, folder: str, suffix: str) -> Optional[st
     return None
 
 
-# Backward-compatible alias
-def _find_zoom(thermal_filepath: str, zoom_folder: str) -> Optional[str]:
-    return _find_paired(thermal_filepath, zoom_folder, "Z")
-
-
 # ─── Thermal Render (matplotlib, white bg) ───────────────────────────────────
 def render_thermal_page(temp, valid, stats, out_path: str) -> str:
     """
@@ -222,9 +192,22 @@ def render_thermal_page(temp, valid, stats, out_path: str) -> str:
     hottest-point marker. Takes raw arrays so the caller can free the parent
     ThermalImage immediately after.
     """
-    valid_temps = temp[valid] if valid.any() else temp.ravel()
-    vmin = float(np.percentile(valid_temps, 1))
-    vmax = float(np.percentile(valid_temps, 99))
+    # Pick the display range from valid pixels, falling back to any finite
+    # pixel. If the whole frame is invalid (all-NaN), there is nothing to show.
+    finite = np.isfinite(temp)
+    has_data = bool(finite.any())
+    if valid.any():
+        scale_pool = temp[valid]
+    elif has_data:
+        scale_pool = temp[finite]
+    else:
+        scale_pool = None
+
+    if scale_pool is not None and scale_pool.size:
+        vmin = float(np.percentile(scale_pool, 1))
+        vmax = float(np.percentile(scale_pool, 99))
+    else:
+        vmin, vmax = 0.0, 1.0
 
     fig, ax = plt.subplots(figsize=(7, 5.5), facecolor="white")
     ax.set_facecolor("white")
@@ -243,20 +226,26 @@ def render_thermal_page(temp, valid, stats, out_path: str) -> str:
 
     stroke = [pe.withStroke(linewidth=2.5, foreground="black")]
 
-    # ── Show ONLY the single hottest pixel in the whole image ──
-    flat_idx = int(np.nanargmax(temp))
-    hot_y, hot_x = divmod(flat_idx, temp.shape[1])
+    if has_data:
+        # ── Show ONLY the single hottest pixel in the whole image ──
+        flat_idx = int(np.nanargmax(temp))
+        hot_y, hot_x = divmod(flat_idx, temp.shape[1])
 
-    # Small circle only at hottest point — no crosshair, no plus symbol
-    circle = plt.Circle((hot_x, hot_y), radius=12,
-                         fill=False, edgecolor="cyan", linewidth=2, zorder=5)
-    ax.add_patch(circle)
+        # Small circle only at hottest point — no crosshair, no plus symbol
+        circle = plt.Circle((hot_x, hot_y), radius=12,
+                             fill=False, edgecolor="cyan", linewidth=2, zorder=5)
+        ax.add_patch(circle)
 
-    # Temperature label
-    ax.text(hot_x + 16, hot_y,
-            f"HOT: {stats.max_temp_c:.1f}°C",
-            color="white", fontsize=9, fontweight="bold",
-            path_effects=stroke, zorder=7)
+        # Temperature label
+        ax.text(hot_x + 16, hot_y,
+                f"HOT: {stats.max_temp_c:.1f}°C",
+                color="white", fontsize=9, fontweight="bold",
+                path_effects=stroke, zorder=7)
+    else:
+        # Nothing decoded — leave a clear note instead of crashing.
+        ax.text(0.5, 0.5, "No valid thermal data",
+                transform=ax.transAxes, ha="center", va="center",
+                color="#922b21", fontsize=12, fontweight="bold")
 
     plt.tight_layout()
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
@@ -296,163 +285,7 @@ _BASE_TBL = TableStyle([
 ])
 
 
-def _summary_table(stats_list, st, W) -> Table:
-    hdrs = ["#", "File", "Min°C", "Max°C", "Mean°C", "GPS (Lat / Lon)"]
-    rows = [[Paragraph(h, st["th"]) for h in hdrs]]
-    for i, s in enumerate(stats_list):
-        gps = (f"{s.gps_lat:.5f} / {s.gps_lon:.5f}"
-               if s.gps_lat and s.gps_lon else "—")
-        rows.append([
-            Paragraph(str(i+1), st["td"]),
-            Paragraph(s.filename[:36], st["td_l"]),
-            Paragraph(f"{s.min_temp_c:.1f}", st["td"]),
-            Paragraph(f"{s.max_temp_c:.1f}", st["td"]),
-            Paragraph(f"{s.mean_temp_c:.1f}", st["td"]),
-            Paragraph(gps, st["small"]),
-        ])
-    cw = [13*mm, 65*mm, 18*mm, 18*mm, 18*mm, W-132*mm]
-    tbl = Table(rows, colWidths=cw, repeatRows=1)
-    tbl.setStyle(_BASE_TBL)
-    return tbl
-
-
-def _legend_table(st) -> Table:
-    dt = {"A":"0–10°C","B":"10–20°C","C":"20–40°C","D":">40°C"}
-    rows = [[Paragraph(h, st["th"]) for h in ["Class","ΔT Range","Action Required"]]]
-    for cls in ["A","B","C","D"]:
-        cls_st = ParagraphStyle(f"l{cls}", fontName="Helvetica-Bold", fontSize=9,
-                                 textColor=CLASS_FG[cls], alignment=TA_CENTER)
-        rows.append([Paragraph(cls, cls_st),
-                     Paragraph(dt[cls], st["td"]),
-                     Paragraph(CLASS_LABELS[cls], st["td_l"])])
-    tbl = Table(rows, colWidths=[18*mm, 28*mm, 135*mm])
-    tbl.setStyle(_BASE_TBL)
-    return tbl
-
-
-def _params_table(stats, st, W) -> Table:
-    """
-    Object Parameters table — 6 fields only:
-    Emissivity / Humidity / Object Distance / Reflected Temp /
-    Max Temperature / GPS (clickable Google Maps hyperlink)
-    """
-    lbl_st = ParagraphStyle("lbl", fontName="Helvetica-Bold", fontSize=8.5,
-                             textColor=C_TEXT)
-    val_st = st["td"]
-
-    # GPS hyperlink — opens Google Maps at exact coordinates
-    if stats.gps_lat and stats.gps_lon:
-        maps_url = (f"https://www.google.com/maps/search/?api=1"
-                    f"&query={stats.gps_lat:.6f},{stats.gps_lon:.6f}")
-        gps_para = Paragraph(
-            f'<link href="{maps_url}" color="#2980b9">'
-            f'<u>{stats.gps_lat:.6f}, {stats.gps_lon:.6f}</u>'
-            f'</link>',
-            ParagraphStyle("gps_link", fontName="Helvetica", fontSize=8.5,
-                           textColor=C_BLUE, alignment=TA_CENTER),
-        )
-    else:
-        gps_para = Paragraph("—", val_st)
-
-    # 3 rows × 2 columns (label | value)
-    rows_data = [
-        (Paragraph("Emissivity",      lbl_st), Paragraph(f"{stats.emissivity:.2f}",              val_st)),
-        (Paragraph("Humidity",        lbl_st), Paragraph(f"{stats.humidity_pct:.0f} %",           val_st)),
-        (Paragraph("Object Distance", lbl_st), Paragraph(f"{stats.object_distance_m:.0f} m",      val_st)),
-        (Paragraph("Reflected Temp",  lbl_st), Paragraph(f"{stats.reflected_temp_c:.1f} °C",      val_st)),
-        (Paragraph("Max Temperature", lbl_st), Paragraph(f"{stats.max_temp_c:.1f} °C",            val_st)),
-        (Paragraph("GPS Location",    lbl_st), gps_para),
-    ]
-
-    hdr = [Paragraph("Object Parameter", st["th"]),
-           Paragraph("Value",            st["th"])]
-    rows = [hdr] + [[lbl, val] for lbl, val in rows_data]
-
-    col_w = [55*mm, W - 55*mm]
-    tbl = Table(rows, colWidths=col_w)
-    tbl.setStyle(TableStyle([
-        ("BACKGROUND",    (0, 0), (-1,  0), C_NAVY),
-        ("TEXTCOLOR",     (0, 0), (-1,  0), C_WHITE),
-        ("FONTNAME",      (0, 0), (-1,  0), "Helvetica-Bold"),
-        ("BACKGROUND",    (0, 1), ( 0, -1), C_ROW_ALT),   # label column shading
-        ("FONTSIZE",      (0, 0), (-1, -1), 8.5),
-        ("GRID",          (0, 0), (-1, -1), 0.4, C_BORDER),
-        ("ROWBACKGROUNDS",(0, 1), (-1, -1), [C_WHITE, C_ROW_ALT]),
-        ("TOPPADDING",    (0, 0), (-1, -1), 6),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-        ("LEFTPADDING",   (0, 0), (-1, -1), 10),
-        ("RIGHTPADDING",  (0, 0), (-1, -1), 10),
-        ("VALIGN",        (0, 0), (-1, -1), "MIDDLE"),
-    ]))
-    return tbl
-
-
-def _hotspot_table(hotspots, stats, st) -> Optional[Table]:
-    if not hotspots:
-        return None
-    hdrs = ["#","Max°C","Mean°C","ΔT°C","Area px²",
-            "Centroid (X,Y)","Bbox (X,Y,W,H)","Class"]
-    rows = [[Paragraph(h, st["th"]) for h in hdrs]]
-    for hs in hotspots:
-        d = hs.max_temp - stats.mean_temp_c
-        cls = "A" if d<10 else "B" if d<20 else "C" if d<40 else "D"
-        cls_st = ParagraphStyle(f"hc{hs.hotspot_id}", fontName="Helvetica-Bold",
-                                 fontSize=8.5, textColor=CLASS_FG[cls], alignment=TA_CENTER)
-        rows.append([
-            Paragraph(str(hs.hotspot_id), st["td"]),
-            Paragraph(f"{hs.max_temp:.1f}", st["td"]),
-            Paragraph(f"{hs.mean_temp:.1f}", st["td"]),
-            Paragraph(f"{d:.1f}", st["td"]),
-            Paragraph(f"{hs.area_px:,}", st["td"]),
-            Paragraph(f"({hs.centroid_x},{hs.centroid_y})", st["td"]),
-            Paragraph(f"({hs.bbox_x},{hs.bbox_y},{hs.bbox_w},{hs.bbox_h})", st["small"]),
-            Paragraph(cls, cls_st),
-        ])
-    cw = [10*mm,16*mm,16*mm,14*mm,20*mm,28*mm,44*mm,14*mm]
-    tbl = Table(rows, colWidths=cw, repeatRows=1)
-    tbl.setStyle(_BASE_TBL)
-    return tbl
-
-
-# ─── All-Params Summary Table (page 2) ───────────────────────────────────────
-def _all_params_table(stats_list: list, st: dict, W: float) -> Table:
-    """
-    One table showing Object Parameters for every inspection point.
-    Columns: Point # | Thermal File | Emiss | Humid | Dist | Refl°C | Max°C | GPS
-    """
-    hdrs = ["Pt", "Thermal File", "Emiss", "Humid%", "Dist m",
-            "Refl°C", "Max°C", "GPS (Lat / Lon)"]
-    rows = [[Paragraph(h, st["th"]) for h in hdrs]]
-    for i, s in enumerate(stats_list):
-        gps = (f"{s.gps_lat:.5f} / {s.gps_lon:.5f}" if s.gps_lat and s.gps_lon else "—")
-        # GPS hyperlink
-        if s.gps_lat and s.gps_lon:
-            url = (f"https://www.google.com/maps/search/?api=1"
-                   f"&query={s.gps_lat:.6f},{s.gps_lon:.6f}")
-            gps_p = Paragraph(
-                f'<link href="{url}" color="#2980b9">'
-                f'<u>{s.gps_lat:.5f}<br/>{s.gps_lon:.5f}</u></link>',
-                ParagraphStyle("gp", fontName="Helvetica", fontSize=7.5,
-                               textColor=C_BLUE, alignment=TA_CENTER, leading=11))
-        else:
-            gps_p = Paragraph("—", st["small"])
-        rows.append([
-            Paragraph(str(i+1), st["td"]),
-            Paragraph(s.filename[:30], st["td_l"]),
-            Paragraph(f"{s.emissivity:.2f}",       st["td"]),
-            Paragraph(f"{s.humidity_pct:.0f}",      st["td"]),
-            Paragraph(f"{s.object_distance_m:.0f}", st["td"]),
-            Paragraph(f"{s.reflected_temp_c:.1f}",  st["td"]),
-            Paragraph(f"{s.max_temp_c:.1f}",        st["td"]),
-            gps_p,
-        ])
-    cw = [10*mm, 60*mm, 16*mm, 16*mm, 16*mm, 16*mm, 16*mm, W-150*mm]
-    tbl = Table(rows, colWidths=cw, repeatRows=1)
-    tbl.setStyle(_BASE_TBL)
-    return tbl
-
-
-# ─── Combined Summary Table (replaces separate summary + params) ──────────────
+# ─── Combined Summary Table (the only summary table actually rendered) ────────
 def _combined_summary_table(stats_list: list, st: dict, W: float) -> Table:
     """
     Summary: # | Thermal File | Max°C | Mean°C | GPS
@@ -462,7 +295,7 @@ def _combined_summary_table(stats_list: list, st: dict, W: float) -> Table:
     rows = [[Paragraph(h, st["th"]) for h in hdrs]]
     for i, s in enumerate(stats_list):
         # GPS hyperlink
-        if s.gps_lat and s.gps_lon:
+        if s.gps_lat is not None and s.gps_lon is not None:
             url = (f"https://www.google.com/maps/search/?api=1"
                    f"&query={s.gps_lat:.6f},{s.gps_lon:.6f}")
             gps_p = Paragraph(
@@ -702,7 +535,6 @@ def generate_report(
     # ── LANDSCAPE INSPECTION POINT PAGES ──────────────────────────────────────
 
     for idx, stats in enumerate(stats_list):
-        hs_list = hotspots_by_file.get(stats.filename, [])
         pt = idx + 1
 
         # Landscape usable area
@@ -799,7 +631,7 @@ def generate_report(
                                  textColor=C_TEXT, alignment=TA_CENTER)
 
         # GPS hyperlink
-        if stats.gps_lat and stats.gps_lon:
+        if stats.gps_lat is not None and stats.gps_lon is not None:
             url = (f"https://www.google.com/maps/search/?api=1"
                    f"&query={stats.gps_lat:.6f},{stats.gps_lon:.6f}")
             gps_cell = Paragraph(

@@ -362,19 +362,18 @@ The suite is fully synthetic — it does not require any DJI images on disk. It 
 
 ### Near term — correctness & hygiene
 
-- [ ] Fix falsy-value bugs: `hotspot_max_temp_c` rounds only `if hotspot_max`
-      (drops a legitimate 0.0 °C peak), GPS coordinates of exactly 0.0° treated
-      as "missing" in `report.py`, and `or`-defaults in `loader.py` that replace
-      a real 0 humidity / 0 distance with the fallback value
-- [ ] One source of truth for the A/B/C/D classification — the ΔT thresholds are
-      currently re-implemented in `analyzer.py`, `kml_export.py`, `visualizer.py`,
-      and `report.py`
-- [ ] Delete dead code in `report.py` (five unused table builders + `_find_zoom`)
-      and unused imports in `analyzer.py`, `visualizer.py`, `main.py`, `report.py`
-- [ ] Friendly "ExifTool is not installed" message in CLI and GUI instead of a
-      raw `FileNotFoundError` traceback
-- [ ] Guard fully-invalid (all-NaN) images in `render_thermal_page` and
-      `visualizer._normalize_temp` — currently they crash on empty arrays
+- [x] Fix falsy-value bugs: `hotspot_max_temp_c` (dropped a legitimate 0.0 °C
+      peak), GPS coordinates of exactly 0.0° treated as "missing" in `report.py`,
+      and `or`-defaults in `loader.py` that replaced a real 0 humidity / 0
+      distance with the fallback value
+- [x] One source of truth for the A/B/C/D classification — `analyzer.classify_delta_t`
+      is now imported by `visualizer.py` and `kml_export.py` (no more copies)
+- [x] Delete dead code in `report.py` (five unused table builders + `_find_zoom`)
+      and unused imports across the package
+- [x] Friendly "ExifTool is not installed" message in CLI and GUI
+      (`loader.check_exiftool` / `ExifToolNotFoundError`) instead of a raw traceback
+- [x] Guard fully-invalid (all-NaN) images in `render_thermal_page` and
+      `visualizer._normalize_temp`
 
 ### Mid term — robustness & developer experience
 

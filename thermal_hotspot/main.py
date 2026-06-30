@@ -34,10 +34,12 @@ import shutil
 import sys
 import traceback
 from concurrent.futures import ProcessPoolExecutor, as_completed
-from pathlib import Path
 from typing import Optional
 
-from .loader import load_thermal_image, discover_images, ThermalImage
+from .loader import (
+    load_thermal_image, discover_images,
+    check_exiftool, ExifToolNotFoundError,
+)
 from .processor import detect_hotspots, DetectionConfig
 from .analyzer import compute_stats, write_summary_csv, write_hotspot_csv
 from .visualizer import save_annotated_image, generate_temperature_histogram
@@ -372,6 +374,14 @@ def parse_args(argv=None) -> argparse.Namespace:
 def main(argv=None) -> int:
     args = parse_args(argv)
     _setup_logging(args.verbose)
+
+    # Fail fast with a friendly message if ExifTool isn't installed.
+    try:
+        ver = check_exiftool()
+        logger.debug(f"ExifTool version: {ver}")
+    except ExifToolNotFoundError as exc:
+        logger.error(str(exc))
+        return 1
 
     cfg = DetectionConfig(
         fixed_threshold_c=args.threshold,

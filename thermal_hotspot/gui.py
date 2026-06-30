@@ -12,7 +12,6 @@ Browse dialogs confirm images exist before accepting.
 import os, sys, re, shutil, threading, dataclasses, logging
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, scrolledtext
-from datetime import datetime
 
 
 class _GuiLogHandler(logging.Handler):
@@ -454,6 +453,12 @@ class App(tk.Tk):
         else:                        subprocess.Popen(["xdg-open",path])
 
     def _validate(self):
+        # Fail fast with a friendly dialog if ExifTool isn't installed.
+        from thermal_hotspot.loader import check_exiftool, ExifToolNotFoundError
+        try:
+            check_exiftool()
+        except ExifToolNotFoundError as exc:
+            messagebox.showerror("ExifTool Not Found", str(exc)); return False
         if not self.vThermal.get():
             messagebox.showerror("Missing","Please select a Thermal folder."); return False
         if not os.path.isdir(self.vThermal.get()):

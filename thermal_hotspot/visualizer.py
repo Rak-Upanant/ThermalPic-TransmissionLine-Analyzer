@@ -11,13 +11,10 @@ import cv2
 import matplotlib
 matplotlib.use("Agg")  # headless backend
 import matplotlib.pyplot as plt
-import matplotlib.colors as mcolors
-from matplotlib.patches import Rectangle
-from matplotlib.gridspec import GridSpec
 
 from .loader import ThermalImage
 from .processor import Hotspot
-from .analyzer import ImageStats
+from .analyzer import ImageStats, classify_delta_t
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +37,13 @@ def _normalize_temp(
 ) -> np.ndarray:
     """Normalize temperature array to 0–255 uint8 for display."""
     valid_temps = temp[valid]
+    # Fall back to any finite pixels if the valid mask is empty, then to a
+    # plain zero image if there is genuinely nothing to show (all-NaN).
+    if valid_temps.size == 0:
+        valid_temps = temp[np.isfinite(temp)]
+    if valid_temps.size == 0:
+        return np.zeros(temp.shape, dtype=np.uint8)
+
     if vmin is None:
         vmin = float(np.percentile(valid_temps, 1))
     if vmax is None:
@@ -47,6 +51,8 @@ def _normalize_temp(
 
     norm = np.clip((temp - vmin) / max(vmax - vmin, 0.1), 0.0, 1.0)
     norm[~valid] = 0.0
+    # Any remaining NaN (e.g. invalid pixels not covered by the mask) → 0.
+    norm = np.nan_to_num(norm, nan=0.0)
     return (norm * 255).astype(np.uint8)
 
 
@@ -97,16 +103,9 @@ def annotate_image(
     }
 
     for hs in hotspots:
-        # Classify this individual hotspot vs. mean
+        # Classify this individual hotspot vs. the scene mean.
         delta = hs.max_temp - stats.mean_temp_c
-        if delta < 10:
-            cls = "A"
-        elif delta < 20:
-            cls = "B"
-        elif delta < 40:
-            cls = "C"
-        else:
-            cls = "D"
+        cls = classify_delta_t(delta)
 
         color = severity_colors.get(cls, (0, 255, 255))
 
