@@ -1,8 +1,28 @@
 """Unit tests for thermal_hotspot.report helpers (no PDF rendering needed)."""
 
+import io
+import sys
 from datetime import datetime
 
-from thermal_hotspot.report import _find_paired, make_report_filename
+from thermal_hotspot.analyzer import ImageStats
+from thermal_hotspot.report import (
+    _find_paired, make_report_filename, generate_report,
+)
+
+
+def _stats(filename, max_temp):
+    return ImageStats(
+        filename=filename, datetime="2026:04:23 09:45:22", drone_model="ZH20T",
+        gps_lat=13.75, gps_lon=100.5, gps_altitude_m=120.0,
+        relative_altitude_m=50.0, gimbal_pitch_deg=-90.0, gimbal_yaw_deg=0.0,
+        image_width=640, image_height=512,
+        min_temp_c=20.0, max_temp_c=max_temp, mean_temp_c=30.0, std_temp_c=5.0,
+        valid_pixels=327680, total_pixels=327680,
+        emissivity=0.95, reflected_temp_c=23.0, ambient_temp_c=30.0,
+        humidity_pct=70.0, object_distance_m=25.0,
+        hotspot_count=(1 if max_temp > 60 else 0), hotspot_max_temp_c=max_temp,
+        threshold_c=60.0, classification=("D" if max_temp > 60 else "A"),
+    )
 
 
 def _touch(path):
@@ -72,3 +92,36 @@ class TestMakeReportFilename:
 
     def test_empty_title_defaults_to_report(self):
         assert make_report_filename("", "5 April 2026") == "20260405_Report.pdf"
+
+
+# ─── Summary-table internal links + threshold highlighting ───────────────────
+class TestSummaryLinks:
+    def _build(self, tmp_path):
+        # Disable PDF compression so destination links are inspectable as bytes.
+        from reportlab import rl_config
+        prev = rl_config.pageCompression
+        rl_config.pageCompression = 0
+        out = tmp_path / "report.pdf"
+        stats = [_stats("DJI_0001_T.JPG", 85.0),    # over threshold
+                 _stats("DJI_0002_T.JPG", 45.0),    # under
+                 _stats("DJI_0003_T.JPG", 72.0)]    # over
+        err = io.StringIO(); old = sys.stderr; sys.stderr = err
+        try:
+            generate_report(stats, {}, {}, {}, str(out),
+                            threshold_c=60.0, report_title="Link Test")
+        finally:
+            sys.stderr = old
+            rl_config.pageCompression = prev
+        return out, err.getvalue()
+
+    def test_one_internal_link_per_image_and_no_broken_anchors(self, tmp_path):
+        out, warnings = self._build(tmp_path)
+        data = out.read_bytes()
+        # One named-destination (/Dest) link per image's "Thermal File" cell.
+        assert data.count(b"/Dest") == 3
+        # ReportLab warns on stderr if a link target is missing — there must be none.
+        assert "destination" not in warnings.lower()
+
+    def test_pdf_is_created(self, tmp_path):
+        out, _ = self._build(tmp_path)
+        assert out.exists() and out.stat().st_size > 0

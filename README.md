@@ -21,10 +21,10 @@ CLI **and** GUI front-ends. No DJI SDK required — only ExifTool.
 | **Batch processing** | Folder-based, optional recursive, optional multiprocessing. Memory stays flat across the batch (no `ThermalImage` retention) |
 | **CSV export** | `summary.csv` (per-image) + `hotspots.csv` (per-region) |
 | **Annotated images** | Side-by-side thermal + visible with bounding boxes, class labels, and an overlay strip |
-| **PDF report** | A4 landscape inspection points + portrait cover + summary table; per-image GPS hyperlinked to Google Maps |
+| **PDF report** | A4 landscape inspection points + portrait cover + summary table; per-image GPS hyperlinked to Google Maps. In the "Inspection Summary — All Images" table, rows whose peak temperature exceeds the threshold are highlighted, and each **Thermal File** name is a clickable link that jumps to that image's inspection page |
 | **KML / GIS export** | `--kml` writes one image pin per inspection point and one hotspot pin per backprojected ground location (severity-coloured) |
 | **GUI** | Single-column scrollable Tk app. Threshold + min-area sliders, route reordering via Excel, cover-image embed, live log of package warnings |
-| **Tests** | 89 unit tests (`pytest`) covering LUT decode, hotspot detection, classification, GPS parsing, pixel-to-world projection, KML export, image pairing, and the CLI — run automatically on every push (GitHub Actions, Python 3.10–3.13 × Windows/Ubuntu) |
+| **Tests** | 91 unit tests (`pytest`) covering LUT decode, hotspot detection, classification, GPS parsing, pixel-to-world projection, KML export, image pairing, report links, and the CLI — run automatically on every push (GitHub Actions, Python 3.10–3.13 × Windows/Ubuntu) |
 
 ---
 
@@ -44,7 +44,7 @@ ThermalPic-TransmissionLine-Analyzer/
 │   ├── main.py                # CLI orchestration + batch runner
 │   ├── gui.py                 # Tk GUI (App class + thread plumbing)
 │   └── _gui_widgets.py        # Shared Tk widgets / styles
-├── tests/                     # Pytest suite (89 tests)
+├── tests/                     # Pytest suite (91 tests)
 │   ├── test_loader.py
 │   ├── test_processor.py
 │   ├── test_analyzer.py

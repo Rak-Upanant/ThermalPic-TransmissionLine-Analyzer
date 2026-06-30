@@ -12,6 +12,7 @@ import os
 import re
 from datetime import datetime
 from typing import Optional
+from xml.sax.saxutils import escape as xml_escape
 
 import cv2
 import numpy as np
@@ -303,15 +304,49 @@ _BASE_TBL = TableStyle([
 ])
 
 
+# Light-red row highlight for images whose peak temp exceeds the threshold.
+C_OVER_THRESH_BG = colors.HexColor("#fdecea")
+C_OVER_THRESH_FG = colors.HexColor("#c0392b")
+
+# Anchor name used to link a summary row to its inspection-point page.
+def _point_anchor(point_number: int) -> str:
+    return f"pt_{point_number}"
+
+
 # ─── Combined Summary Table (the only summary table actually rendered) ────────
-def _combined_summary_table(stats_list: list, st: dict, W: float) -> Table:
+def _combined_summary_table(
+    stats_list: list, st: dict, W: float, threshold_c: Optional[float] = None,
+) -> Table:
     """
     Summary: # | Thermal File | Max°C | Mean°C | GPS
-    Min°C, Emiss, Humid%, Dist m, Refl°C removed per user request.
+
+    The "Thermal File" cell links to that image's inspection-point page, and
+    any row whose peak temperature exceeds ``threshold_c`` is highlighted.
     """
     hdrs = ["#", "Thermal File", "Max°C", "Mean°C", "GPS (Lat / Lon)"]
     rows = [[Paragraph(h, st["th"]) for h in hdrs]]
+    over_rows: list[int] = []        # data-row indices to highlight
+
+    # Style for the clickable thermal-file link (blue, underlined).
+    file_link_st = ParagraphStyle("fl", parent=st["td_l"],
+                                   textColor=C_BLUE)
+    max_over_st = ParagraphStyle("mo", parent=st["td"],
+                                 textColor=C_OVER_THRESH_FG,
+                                 fontName="Helvetica-Bold")
+
     for i, s in enumerate(stats_list):
+        over = threshold_c is not None and s.max_temp_c > threshold_c
+        if over:
+            over_rows.append(i + 1)   # +1 for the header row
+
+        # Thermal-file cell links to the inspection-point page (point i+1).
+        anchor = _point_anchor(i + 1)
+        fname = xml_escape(s.filename[:38])
+        file_cell = Paragraph(
+            f'<a href="#{anchor}" color="#2980b9"><u>{fname}</u></a>',
+            file_link_st,
+        )
+
         # GPS hyperlink
         if s.gps_lat is not None and s.gps_lon is not None:
             url = (f"https://www.google.com/maps/search/?api=1"
@@ -326,8 +361,8 @@ def _combined_summary_table(stats_list: list, st: dict, W: float) -> Table:
 
         rows.append([
             Paragraph(str(i+1),               st["td"]),
-            Paragraph(s.filename[:38],         st["td_l"]),
-            Paragraph(f"{s.max_temp_c:.1f}",   st["td"]),
+            file_cell,
+            Paragraph(f"{s.max_temp_c:.1f}", max_over_st if over else st["td"]),
             Paragraph(f"{s.mean_temp_c:.1f}",  st["td"]),
             gps_p,
         ])
@@ -339,6 +374,12 @@ def _combined_summary_table(stats_list: list, st: dict, W: float) -> Table:
     cw = [num_w, file_w, tmp_w, tmp_w, gps_w]
     tbl = Table(rows, colWidths=cw, repeatRows=1)
     tbl.setStyle(_BASE_TBL)
+    # Highlight over-threshold rows (applied after _BASE_TBL so it wins over the
+    # alternating row backgrounds).
+    if over_rows:
+        tbl.setStyle(TableStyle(
+            [("BACKGROUND", (0, r), (-1, r), C_OVER_THRESH_BG) for r in over_rows]
+        ))
     return tbl
 
 
@@ -545,7 +586,7 @@ def generate_report(
     story.append(Spacer(1, 6*mm))
     story.append(_heading("Inspection Summary — All Images", st, W))
     story.append(Spacer(1, 4*mm))
-    story.append(_combined_summary_table(stats_list, st, W))
+    story.append(_combined_summary_table(stats_list, st, W, threshold_c=threshold_c))
     # Switch to landscape BEFORE the PageBreak so no blank page is inserted
     story.append(NextPageTemplate("landscape"))
     story.append(PageBreak())
@@ -560,8 +601,11 @@ def generate_report(
         lh = LND_UH   # ~181mm
 
         # --- Heading bar (full width) ---
+        # The <a name="pt_N"/> anchor is the link target for the summary table's
+        # "Thermal File" column.
         heading_bar = Table(
-            [[Paragraph(f"    Inspection Point {pt}  —  {stats.filename}",
+            [[Paragraph(f'<a name="{_point_anchor(pt)}"/>    '
+                        f"Inspection Point {pt}  —  {xml_escape(stats.filename)}",
                         st["section"])]],
             colWidths=[lw])
         heading_bar.setStyle(TableStyle([
