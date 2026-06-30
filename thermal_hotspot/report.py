@@ -313,6 +313,17 @@ def _point_anchor(point_number: int) -> str:
     return f"pt_{point_number}"
 
 
+def _over_threshold_indices(stats_list: list, threshold_c: Optional[float]) -> set:
+    """0-based indices of images whose peak temp exceeds the threshold.
+
+    Returns an empty set when no threshold is given — so a higher threshold
+    highlights fewer rows (and threshold None highlights none).
+    """
+    if threshold_c is None:
+        return set()
+    return {i for i, s in enumerate(stats_list) if s.max_temp_c > threshold_c}
+
+
 # ─── Combined Summary Table (the only summary table actually rendered) ────────
 def _combined_summary_table(
     stats_list: list, st: dict, W: float, threshold_c: Optional[float] = None,
@@ -325,7 +336,8 @@ def _combined_summary_table(
     """
     hdrs = ["#", "Thermal File", "Max°C", "Mean°C", "GPS (Lat / Lon)"]
     rows = [[Paragraph(h, st["th"]) for h in hdrs]]
-    over_rows: list[int] = []        # data-row indices to highlight
+    over_idx = _over_threshold_indices(stats_list, threshold_c)
+    over_rows = [i + 1 for i in over_idx]   # +1 for the header row
 
     # Style for the clickable thermal-file link (blue, underlined).
     file_link_st = ParagraphStyle("fl", parent=st["td_l"],
@@ -335,9 +347,7 @@ def _combined_summary_table(
                                  fontName="Helvetica-Bold")
 
     for i, s in enumerate(stats_list):
-        over = threshold_c is not None and s.max_temp_c > threshold_c
-        if over:
-            over_rows.append(i + 1)   # +1 for the header row
+        over = i in over_idx
 
         # Thermal-file cell links to the inspection-point page (point i+1).
         anchor = _point_anchor(i + 1)

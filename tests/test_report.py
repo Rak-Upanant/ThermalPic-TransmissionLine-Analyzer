@@ -6,7 +6,7 @@ from datetime import datetime
 
 from thermal_hotspot.analyzer import ImageStats
 from thermal_hotspot.report import (
-    _find_paired, make_report_filename, generate_report,
+    _find_paired, make_report_filename, generate_report, _over_threshold_indices,
 )
 
 
@@ -125,3 +125,19 @@ class TestSummaryLinks:
     def test_pdf_is_created(self, tmp_path):
         out, _ = self._build(tmp_path)
         assert out.exists() and out.stat().st_size > 0
+
+
+class TestOverThresholdIndices:
+    # Peaks: 85, 45, 72  → only indices 0 and 2 are above 60.
+    STATS = [_stats("a_T.JPG", 85.0), _stats("b_T.JPG", 45.0), _stats("c_T.JPG", 72.0)]
+
+    def test_threshold_60_flags_hot_rows(self):
+        assert _over_threshold_indices(self.STATS, 60.0) == {0, 2}
+
+    def test_threshold_90_flags_nothing(self):
+        # Regression for the GUI bug: a 90°C threshold must highlight no rows
+        # (none of the peaks exceed 90°C).
+        assert _over_threshold_indices(self.STATS, 90.0) == set()
+
+    def test_no_threshold_flags_nothing(self):
+        assert _over_threshold_indices(self.STATS, None) == set()

@@ -610,6 +610,7 @@ class App(tk.Tk):
                 output_path=pdf_path,
                 report_title=self.vTitle.get(), site_name=self.vSite.get(),
                 inspector=self.vInspect.get(), company=self.vCompany.get(),
+                threshold_c=cfg.fixed_threshold_c,
                 zoom_folder=zoom_folder, wide_folder=wide_folder,
                 thermal_render_paths=thermal_render_paths,
                 thermal_filepaths=thermal_filepaths,
